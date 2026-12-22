@@ -237,4 +237,65 @@ extension ChatHistoryMediaModeTests {
             }
         }
     }
+
+    func testMusicAudioMessageDrawsAndActivatesInlineKeyboard() throws {
+        try withContext { context in
+            let bot = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_310_010)), name: "Music bot")
+            let interaction = ChatInteraction(chatLocation: .peer(bot.id), context: context, mode: .history)
+            let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_310_011), partialReference: nil,
+                                         resource: LocalFileMediaResource(fileId: 9_310_011), previewRepresentations: [], videoThumbnails: [],
+                                         immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 4096,
+                                         attributes: [.Audio(isVoice: false, duration: 180, title: "Track", performer: "Artist", waveform: nil),
+                                                      .FileName(fileName: "track.mp3")],
+                                         alternativeRepresentations: [])
+            let payload = MemoryBuffer(data: Data("x:1".utf8))
+            let button = ReplyMarkupButton(title: "Button", titleWhenForwarded: nil,
+                                           action: .callback(requiresPassword: false, data: payload), style: nil)
+            let markup = ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)
+            let plain = cardMessage(id: 301, chat: bot, media: [file]).withUpdatedAuthor(bot).withUpdatedFlags([.Incoming])
+            let message = plain.withUpdatedAttributes([markup])
+            let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb")
+            let document = try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram))
+            for renderType in [ChatItemRenderType.bubble, .list] {
+                let width: CGFloat = 460
+                let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                let plainEntry = ChatHistoryEntry.MessageEntry(plain, plain.index, false, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                let item = try XCTUnwrap(prepareRows([entry], interaction: interaction, width: width).first as? ChatCompactMediaAudioItem, "\(renderType)")
+                let plainItem = try XCTUnwrap(prepareRows([plainEntry], interaction: interaction, width: width).first as? ChatCompactMediaAudioItem, "\(renderType)")
+                let drawn = try XCTUnwrap(item.audioRow(width: width, live: nil))
+                XCTAssertGreaterThan(item.height, plainItem.height, "\(renderType)")
+                let scope = ChatLoomDrawnRows(textOffset: 0)
+                let admission = drawn.admit(key: 1, prefix: "music", palette: LoomTheme.light.identity, registry: scope.registry, images: ChatLoomBubbleImages(limit: 64),
+                                            shape: .masked, remainingEntries: 64, remainingCost: 1 << 20)
+                guard case let .registered(row) = admission else { return XCTFail("Music row admission failed in \(renderType) mode") }
+                XCTAssertEqual(row.anchors.map(\.id), ["markup:0:0"], "\(renderType)")
+                let frame = CGRect(x: 0, y: 0, width: width, height: item.height)
+                var ui = LoomUIContext(theme: .light, localize: { $0 })
+                ui.libraries = ui.libraries.merged(with: scope.libraries())
+                let view = LoomView(document: document, context: ui, frame: frame, trust: .app, rendersInitially: false, hostTextRegistry: scope.registry)
+                scope.setVerification(key: 1, revision: 1, value: row.value)
+                view.runtime.set("rows", .list([.record(LoomRecord(shape: ChatLoomHistoryList.drawnRowShape,
+                                                                    values: [.double(item.height), .int(0), .int(1), .int(1), .null]))]))
+                view.updateNow()
+                XCTAssertNotNil(view.element(id: "mk0_0"), "\(renderType)")
+
+                let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMedia(item, message: message), row: frame, dx: 0,
+                                                   bubble: item.chromeBubble, time: nil, texts: [], body: nil, selectables: [], regions: row.regions, anchors: row.anchors)
+                var clicked: [MemoryBuffer] = []
+                interaction.requestMessageActionCallback = { id, isWebApp, callback in
+                    XCTAssertEqual(id, message.id)
+                    XCTAssertFalse(isWebApp)
+                    if let callback { clicked.append(callback.data) }
+                }
+                for (_, buttonFrame) in row.anchors {
+                    XCTAssertTrue(frame.contains(buttonFrame), "\(renderType)")
+                    let center = CGPoint(x: buttonFrame.midX, y: buttonFrame.midY)
+                    XCTAssertTrue(ChatLoomDrawnRegionActions.activateAnchor(target: target, local: center, pressed: center, clickCount: 1), "\(renderType)")
+                }
+                XCTAssertEqual(clicked, [payload], "\(renderType)")
+                interaction.requestMessageActionCallback = { _, _, _ in }
+            }
+        }
+    }
 }

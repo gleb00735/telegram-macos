@@ -53,7 +53,7 @@ struct ChatCompactMediaGeometry: Equatable {
     }
     static let position: LayoutPositionFlags = [.top, .bottom, .left, .right]
 
-    init(list: ChatCompactChrome.List, width: CGFloat, size: CGSize, header: ChatCompactChrome.List.Header?, captionSize: CGSize?, commentsHeight: CGFloat = 0, invert: Bool = false, visibilityBadge: CGSize? = nil, reactions: CGSize? = nil) {
+    init(list: ChatCompactChrome.List, width: CGFloat, size: CGSize, header: ChatCompactChrome.List.Header?, captionSize: CGSize?, commentsHeight: CGFloat = 0, invert: Bool = false, visibilityBadge: CGSize? = nil, reactions: CGSize? = nil, markupHeight: CGFloat = 0) {
         var content = list.contentFrame(size: size, header: header, media: true)
         let inset = ChatHistoryMetrics.defaultContentInnerInset
         if let visibilityBadge {
@@ -70,7 +70,7 @@ struct ChatCompactMediaGeometry: Equatable {
                                              innerInset: inset, elementsInset: 0, invertMedia: false, isBubbled: false)
             }
         }
-        height = list.height(content: media, extra: (captionSize.map { $0.height + inset } ?? 0) + commentsHeight + (reactions.map { ChatCompactRowGeometry.reactionsInset + $0.height } ?? 0))
+        height = list.height(content: media, extra: (captionSize.map { $0.height + inset } ?? 0) + commentsHeight + (reactions.map { ChatCompactRowGeometry.reactionsInset + $0.height } ?? 0) + markupHeight)
         bubble = .zero
         stamp = list.stamp(width: width)
         let shifted = list.right.offsetBy(dx: stamp.minX, dy: stamp.minY)
@@ -234,7 +234,7 @@ struct ChatCompactMediaGeometry: Equatable {
             height = max(height, 48, reply.frame.maxY + top)
             bubble.size.height = height - 4
         }
-        self.height = height + (round ? reactionsBlock : 0)
+        self.height = height + (round ? reactionsBlock : 0) + chrome.bottomHeight
         self.bubble = bubble
         var right = layout.rightFrames(.init(date: date, state: state, read: read, sending: sending, failed: failed), isIncoming: incoming, leading: chrome.rightLead)
         if round, let rect = right.sending {
