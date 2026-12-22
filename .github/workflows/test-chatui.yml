@@ -1,0 +1,26 @@
+name: Test ChatUI Markup
+
+on:
+  push:
+    branches:
+      - ci/test-audio-inline-keyboard
+  workflow_dispatch:
+
+jobs:
+  test-chatui:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run ChatUI markup tests
+        run: |
+          packages/ChatUI/Tests/run-tests.sh \
+            -only-testing:ChatUITests/ChatCompactMarkupSupportTests \
+            -only-testing:ChatUITests/ChatHistoryMediaModeTests/testReceiptAttachmentDrawsApproveAndRejectButtons \
+            -only-testing:ChatUITests/ChatHistoryMediaModeTests/testMusicAudioMessageDrawsAndActivatesInlineKeyboard
