@@ -9,6 +9,7 @@ on:
 jobs:
   test-chatui:
     runs-on: macos-15
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,6 +18,15 @@ jobs:
 
       - name: Show Xcode version
         run: xcodebuild -version
+
+      - name: Prepare build environment
+        run: sh scripts/setup_build_env.sh
+
+      - name: Build native libraries
+        env:
+          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: sh scripts/configure_frameworks.sh
 
       - name: Run ChatUI markup tests
         run: |
